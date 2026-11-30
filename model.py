@@ -266,8 +266,27 @@ def dpo_loss(policy_logprob_chosen, policy_logprob_rejected, ref_logprob_chosen,
     losses = np.logaddexp(0, -margins)
     return float(np.mean(losses))
 
-# Step 17 - dpo_loss_grad (not yet solved)
-# TODO: implement
+# Step 17 - dpo_loss_grad
+def dpo_loss_grad(params, batch, ref_logprobs_batch, beta=1.0):
+    lp_c = policy_sequence_logprob(params, batch['chosen_ids'], batch['chosen_mask'])
+    lp_r = policy_sequence_logprob(params, batch['rejected_ids'], batch['rejected_mask'])
+    B = len(lp_c)
+
+    margins = np.zeros(B) if beta <= 0 else dpo_pair_margin(
+        lp_c, lp_r, ref_logprobs_batch['chosen'], ref_logprobs_batch['rejected'], beta
+    )
+
+    loss = float(np.logaddexp(0.0, -margins).mean())
+    coef_c = -(beta / B) * np.exp(-np.logaddexp(0.0, margins))
+    coef_r = -coef_c
+
+    grads = {k: np.zeros_like(v) for k, v in params.items()}
+    for i in range(B):
+        g_c = sequence_logprob_grad(params, batch['chosen_ids'][i: i + 1], batch['chosen_mask'][i: i + 1])
+        g_r = sequence_logprob_grad(params, batch['rejected_ids'][i: i + 1], batch['rejected_mask'][i: i + 1])
+        for k in grads:
+            grads[k] += coef_c[i] * g_c[k] + coef_r[i] * g_r[k]
+    return loss, grads
 
 # Step 18 - dpo_train_step (not yet solved)
 # TODO: implement
