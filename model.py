@@ -298,8 +298,31 @@ def dpo_train_step(params, batch, ref_logprobs_batch, beta, learning_rate):
     }
     return updated, metrics
 
-# Step 19 - train_dpo (not yet solved)
-# TODO: implement
+# Step 19 - train_dpo
+_FIELDS = ('chosen_ids', 'rejected_ids', 'chosen_mask', 'rejected_mask')
+
+def train_dpo(params, pairs, ref_logprobs, beta, learning_rate, num_steps, batch_size, rng=None):
+    # TODO: Sample batches, run DPO train steps, record per-step metrics.
+    if rng is None:
+        rng = np.random.default_rng()
+    
+    n = len(pairs)
+    history = []
+
+    for step in range(num_steps):
+        idx = rng.choice(n, size=batch_size, replace=batch_size > n)
+        batch = {
+            k: np.stack([pairs[i][k] for i in idx]) for k in _FIELDS
+        }
+        ref_batch = {k: ref_logprobs[k][idx] for k in ('chosen', 'rejected')}
+
+        new_params, metrics = dpo_train_step(params, batch, ref_batch, beta, learning_rate)
+        params = new_params if learning_rate else params
+
+        metrics.update(step=step, loss=float(metrics['loss']))
+        history.append(metrics)
+    
+    return params, history
 
 # Step 20 - length_normalized_logprob (not yet solved)
 # TODO: implement
