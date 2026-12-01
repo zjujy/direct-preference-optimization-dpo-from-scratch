@@ -368,8 +368,24 @@ def reward_margin_stats(policy_logprob_chosen, policy_logprob_rejected, ref_logp
         'frac_positive': np.mean(margins > 0)
     }
 
-# Step 26 - evaluate_dpo (not yet solved)
-# TODO: implement
+# Step 26 - evaluate_dpo
+def evaluate_dpo(params, pairs, ref_logprobs, beta):
+    lp_c = np.array([policy_sequence_logprob(params, p['chosen_ids'], p['chosen_mask'])
+                     for p in pairs], dtype=float)
+    lp_r = np.array([policy_sequence_logprob(params, p['rejected_ids'], p['rejected_mask'])
+                     for p in pairs], dtype=float)
+    ref_c = np.array([r['chosen'] for r in ref_logprobs], dtype=float)
+    ref_r = np.array([r['rejected'] for r in ref_logprobs], dtype=float)
+
+    metrics = {
+        'dpo_loss': dpo_loss(lp_c, lp_r, ref_c, ref_r, beta),
+        'preference_accuracy': preference_accuracy(lp_c, lp_r, ref_c, ref_r, beta),
+        'kl_to_reference': kl_to_reference(np.concatenate([lp_c, lp_r]),
+                                           np.concatenate([ref_c, ref_r])),
+    }
+    metrics.update(reward_margin_stats(lp_c, lp_r, ref_c, ref_r, beta))
+
+    return {k: float(v) for k, v in metrics.items()}
 
 # Step 27 - run_dpo_pipeline (not yet solved)
 # TODO: implement
