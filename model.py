@@ -352,8 +352,10 @@ def preference_accuracy(policy_logprob_chosen, policy_logprob_rejected, ref_logp
         implicit_reward(policy_logprob_rejected, ref_logprob_rejected, beta),
     )
 
-# Step 24 - kl_to_reference (not yet solved)
-# TODO: implement
+# Step 24 - kl_to_reference
+def kl_to_reference(policy_logprob, reference_logprob):
+    # TODO: Estimate the mean KL divergence of the policy from the reference...
+    return np.mean(policy_reference_logratio(policy_logprob, reference_logprob))
 
 # Step 25 - reward_margin_stats (not yet solved)
 # TODO: implement
