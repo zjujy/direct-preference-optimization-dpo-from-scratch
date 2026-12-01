@@ -344,8 +344,13 @@ def implicit_reward(policy_logprob, reference_logprob, beta):
     # TODO: return the vector of DPO implicit rewards for a batch of sequences
     return beta * policy_reference_logratio(policy_logprob, reference_logprob)
 
-# Step 23 - preference_accuracy (not yet solved)
-# TODO: implement
+# Step 23 - preference_accuracy
+def preference_accuracy(policy_logprob_chosen, policy_logprob_rejected, ref_logprob_chosen, ref_logprob_rejected, beta):
+    # TODO: fraction of pairs where chosen has higher implicit DPO reward
+    return reward_accuracy(
+        implicit_reward(policy_logprob_chosen, ref_logprob_chosen, beta),
+        implicit_reward(policy_logprob_rejected, ref_logprob_rejected, beta),
+    )
 
 # Step 24 - kl_to_reference (not yet solved)
 # TODO: implement
