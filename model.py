@@ -330,8 +330,14 @@ def length_normalized_logprob(seq_logprob, mask):
     counts = mask.sum(axis=1)
     return seq_logprob / np.maximum(counts, 1.0)
 
-# Step 21 - ipo_loss (not yet solved)
-# TODO: implement
+# Step 21 - ipo_loss
+def ipo_loss(policy_logprob_chosen, policy_logprob_rejected, ref_logprob_chosen, ref_logprob_rejected, beta):
+    # TODO: Evaluate mean squared IPO loss on unscaled log-ratio margins
+    lc = policy_reference_logratio(policy_logprob_chosen, ref_logprob_chosen)
+    lr = policy_reference_logratio(policy_logprob_rejected, ref_logprob_rejected)
+    margin = lc - lr
+    target = 1.0 / (2.0 * beta)
+    return float(np.mean((margin - target) ** 2))
 
 # Step 22 - implicit_reward (not yet solved)
 # TODO: implement
