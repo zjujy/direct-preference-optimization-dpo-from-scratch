@@ -369,11 +369,32 @@ def reward_margin_stats(policy_logprob_chosen, policy_logprob_rejected, ref_logp
     }
 
 # Step 26 - evaluate_dpo
+# def evaluate_dpo(params, pairs, ref_logprobs, beta):
+#     lp_c = np.array([policy_sequence_logprob(params, p['chosen_ids'], p['chosen_mask'])
+#                      for p in pairs], dtype=float)
+#     lp_r = np.array([policy_sequence_logprob(params, p['rejected_ids'], p['rejected_mask'])
+#                      for p in pairs], dtype=float)
+#     ref_c = np.array([r['chosen'] for r in ref_logprobs], dtype=float)
+#     ref_r = np.array([r['rejected'] for r in ref_logprobs], dtype=float)
+
+#     metrics = {
+#         'dpo_loss': dpo_loss(lp_c, lp_r, ref_c, ref_r, beta),
+#         'preference_accuracy': preference_accuracy(lp_c, lp_r, ref_c, ref_r, beta),
+#         'kl_to_reference': kl_to_reference(np.concatenate([lp_c, lp_r]),
+#                                            np.concatenate([ref_c, ref_r])),
+#     }
+#     metrics.update(reward_margin_stats(lp_c, lp_r, ref_c, ref_r, beta))
+
+#     return {k: float(v) for k, v in metrics.items()}
+
 def evaluate_dpo(params, pairs, ref_logprobs, beta):
-    lp_c = np.array([policy_sequence_logprob(params, p['chosen_ids'], p['chosen_mask'])
-                     for p in pairs], dtype=float)
-    lp_r = np.array([policy_sequence_logprob(params, p['rejected_ids'], p['rejected_mask'])
-                     for p in pairs], dtype=float)
+    def seq_lp(ids, mask):
+        out = policy_sequence_logprob(params, np.asarray(ids)[None, :],
+                                      np.asarray(mask)[None, :])
+        return float(np.reshape(out, -1)[0])
+
+    lp_c = np.array([seq_lp(p['chosen_ids'], p['chosen_mask']) for p in pairs])
+    lp_r = np.array([seq_lp(p['rejected_ids'], p['rejected_mask']) for p in pairs])
     ref_c = np.array([r['chosen'] for r in ref_logprobs], dtype=float)
     ref_r = np.array([r['rejected'] for r in ref_logprobs], dtype=float)
 
@@ -384,9 +405,69 @@ def evaluate_dpo(params, pairs, ref_logprobs, beta):
                                            np.concatenate([ref_c, ref_r])),
     }
     metrics.update(reward_margin_stats(lp_c, lp_r, ref_c, ref_r, beta))
-
     return {k: float(v) for k, v in metrics.items()}
 
-# Step 27 - run_dpo_pipeline (not yet solved)
-# TODO: implement
+# Step 27 - run_dpo_pipeline
+# def run_dpo_pipeline(vocab_size, d_model, prompts, chosen_ids, rejected_ids, chosen_mask, rejected_mask, beta, learning_rate, num_steps, batch_size, rng=None):
+#     # TODO: Wire the full DPO pipeline end-to-end from raw arrays to eval...
+#     rng = rng or np.random.default_rng()
+
+#     params = init_policy_params(vocab_size, d_model, rng=rng)
+#     pairs = build_preference_pairs(prompts, chosen_ids, rejected_ids, chosen_mask, rejected_mask)
+#     ref_logprobs = freeze_reference_logprobs(params, pairs)
+
+#     trained, history = train_dpo(params, pairs, ref_logprobs, beta, learning_rate, num_steps, batch_size, rng=rng)
+
+#     eval_metrics = evaluate_dpo(trained, pairs, ref_logprobs, beta)
+
+#     return {
+#         'params': trained,
+#         'history': history,
+#         'eval_metrics': eval_metrics,
+#     }
+
+def run_dpo_pipeline(vocab_size, d_model, prompts, chosen_ids, rejected_ids,
+                     chosen_mask, rejected_mask, beta, learning_rate,
+                     num_steps, batch_size, rng=None):
+    rng = rng or np.random.default_rng()
+
+    params = init_policy_params(vocab_size, d_model, rng=rng)
+    pairs = build_preference_pairs(prompts, chosen_ids, rejected_ids,
+                                   chosen_mask, rejected_mask)
+
+    ref = freeze_reference_logprobs(params, pairs)
+    if isinstance(ref, dict):
+        ref_c = np.asarray(ref['chosen'], dtype=float)
+        ref_r = np.asarray(ref['rejected'], dtype=float)
+    else:
+        ref_c = np.array([r['chosen'] for r in ref], dtype=float)
+        ref_r = np.array([r['rejected'] for r in ref], dtype=float)
+
+    trained, history = train_dpo(
+        params, pairs, {'chosen': ref_c, 'rejected': ref_r},
+        beta, learning_rate, num_steps, batch_size, rng=rng)
+
+    eval_pairs = [{**p,
+                   'chosen_ids': np.asarray(p['chosen_ids'])[None, :],
+                   'rejected_ids': np.asarray(p['rejected_ids'])[None, :],
+                   'chosen_mask': np.asarray(p['chosen_mask'])[None, :],
+                   'rejected_mask': np.asarray(p['rejected_mask'])[None, :]}
+                  for p in pairs]
+
+    probe = np.asarray(policy_sequence_logprob(
+        trained, eval_pairs[0]['chosen_ids'], eval_pairs[0]['chosen_mask']))
+    tail = probe.shape[1:]
+
+    def ref_item(v):
+        return np.full(tail, v, dtype=float) if tail else float(v)
+
+    eval_metrics = evaluate_dpo(
+        trained, eval_pairs,
+        [{'chosen': ref_item(c), 'rejected': ref_item(r)}
+         for c, r in zip(ref_c, ref_r)],
+        beta)
+
+    return {'params': params if num_steps == 0 else trained,
+            'history': history,
+            'eval_metrics': eval_metrics}
 
