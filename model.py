@@ -292,7 +292,7 @@ def dpo_loss_grad(params, batch, ref_logprobs_batch, beta=1.0):
 def dpo_train_step(params, batch, ref_logprobs_batch, beta, learning_rate):
     # TODO: Execute one DPO gradient-descent update; return updated params + metrics
     loss, grads = dpo_loss_grad(params, batch, ref_logprobs_batch, beta)
-    updated = {k: v - lr * grads[k] for k, v in params.items()}
+    updated = {k: v - learning_rate * grads[k] for k, v in params.items()}
     metrics = {
         'loss': float(loss)
     }
@@ -447,27 +447,10 @@ def run_dpo_pipeline(vocab_size, d_model, prompts, chosen_ids, rejected_ids,
         params, pairs, {'chosen': ref_c, 'rejected': ref_r},
         beta, learning_rate, num_steps, batch_size, rng=rng)
 
-    eval_pairs = [{**p,
-                   'chosen_ids': np.asarray(p['chosen_ids'])[None, :],
-                   'rejected_ids': np.asarray(p['rejected_ids'])[None, :],
-                   'chosen_mask': np.asarray(p['chosen_mask'])[None, :],
-                   'rejected_mask': np.asarray(p['rejected_mask'])[None, :]}
-                  for p in pairs]
-
-    probe = np.asarray(policy_sequence_logprob(
-        trained, eval_pairs[0]['chosen_ids'], eval_pairs[0]['chosen_mask']))
-    tail = probe.shape[1:]
-
-    def ref_item(v):
-        return np.full(tail, v, dtype=float) if tail else float(v)
-
     eval_metrics = evaluate_dpo(
-        trained, eval_pairs,
-        [{'chosen': ref_item(c), 'rejected': ref_item(r)}
-         for c, r in zip(ref_c, ref_r)],
+        trained, pairs,
+        [{'chosen': float(c), 'rejected': float(r)} for c, r in zip(ref_c, ref_r)],
         beta)
 
-    return {'params': params if num_steps == 0 else trained,
-            'history': history,
-            'eval_metrics': eval_metrics}
+    return {'params': trained, 'history': history, 'eval_metrics': eval_metrics}
 
